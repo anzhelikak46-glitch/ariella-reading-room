@@ -1597,7 +1597,7 @@ function mountDictionary(){
 
 function detail(b){if(level()<b.l)return;activeBook=b;view(hero(b.g+' · Level '+b.l,b.en,b.ru+' · '+((b.id>=7&&b.id<=9)?b.p.length/2:b.p.length)+' pages')+'<div class="frame" id="box"></div>','lib');let box=$('box');if(level()<b.l)box.textContent='Opens at level '+b.l+'. ';else if(b.c&&!db.owned.includes(b.id)){box.textContent='Add this book to your shelf for '+b.c+' coins. ';button(box,'Buy · '+b.c+' coins',()=>{if(db.coins<b.c)return;db.coins-=b.c;db.owned.push(b.id);save();detail(b)},'gold').disabled=db.coins<b.c}else button(box,db.runs[b.id]?'Continue reading':'Start reading',()=>{db.runs[b.id]??={page:0};save();reader()},'gold');button(box,'Back to shelf',shelf);mountDictionary()}
 function norm(s){return s.toLowerCase().replaceAll('ё','е').match(/[а-яa-z0-9]+/g)||[]}function distance(a,b){let row=b.map((_,i)=>i+1);row.unshift(0);for(let i=1;i<=a.length;i++){let n=[i];for(let j=1;j<=b.length;j++)n.push(Math.min(row[j]+1,n[j-1]+1,row[j-1]+(a[i-1]!==b[j-1])));row=n}return row[b.length]}
-function reader(){let b=activeBook,r=db.runs[b.id];if(r.page>=b.p.length)return quiz();let [line,hint]=b.p[r.page];selected='';view(hero('PAGE '+((b.id>=7&&b.id<=9)?1+Math.floor(r.page/2):r.page+1)+' OF '+((b.id>=7&&b.id<=9)?b.p.length/2:b.p.length),b.ru,b.en)+'<section class="frame"><p>Read aloud in Russian. Select a word to hear it.</p><div id="line" class="reading" lang="ru"></div><p><button id="mic" class="gold">Read aloud</button><button id="next">Next phrase</button></p><p id="fb" class="feedback" role="status"></p><hr><button id="hint"></button><button id="say">Hear selected word · 10 coins</button><p id="help" role="status"></p></section>','lib');let fb=$('fb'),mic=$('mic'),next=$('next');line.split(' ').forEach(w=>{let t=button($('line'),w,()=>{document.querySelectorAll('.word').forEach(x=>x.classList.remove('sel'));t.classList.add('sel');selected=w;$('say').disabled=false},'word');$('line').append(' ')});$('say').disabled=true;next.disabled=!r.ok;next.onclick=()=>{if(!r.ok)return;db.runs[b.id]={page:r.page+1};save();reader()};if(r.ok)fb.textContent='Phrase accepted. Continue when ready.';mic.disabled=!!r.ok;
+function reader(){let b=activeBook,r=db.runs[b.id];if(r.page>=b.p.length)return quiz();let [line,hint]=b.p[r.page];selected='';view(hero('PAGE '+((b.id>=7&&b.id<=9)?1+Math.floor(r.page/2):r.page+1)+' OF '+((b.id>=7&&b.id<=9)?b.p.length/2:b.p.length),b.ru,b.en)+'<section class="frame"><p>Read aloud or silently. Select a word to hear it.</p><div id="line" class="reading" lang="ru"></div><p><button id="mic" class="gold">Read aloud</button><button type="button" id="quiet"></button><button id="next">Next phrase</button></p><p id="fb" class="feedback" role="status"></p><hr><button id="hint"></button><button id="say">Hear selected word · 10 coins</button><p id="help" role="status"></p></section>','lib');let fb=$('fb'),mic=$('mic'),next=$('next');line.split(' ').forEach(w=>{let t=button($('line'),w,()=>{document.querySelectorAll('.word').forEach(x=>x.classList.remove('sel'));t.classList.add('sel');selected=w;$('say').disabled=false},'word');$('line').append(' ')});$('say').disabled=true;next.disabled=!r.ok;next.onclick=()=>{if(!r.ok)return;db.runs[b.id]={page:r.page+1};save();reader()};if(r.ok)fb.textContent='Phrase accepted. Continue when ready.';mic.disabled=!!r.ok;
 $('hint').textContent=r.hint?'Show English hint':'English hint · 5 coins';$('hint').onclick=()=>{if(!r.hint){if(db.coins<5){$('help').textContent='You need 5 coins for an English hint.';return}db.coins-=5;r.hint=true;save()}$('hint').textContent='Show English hint';$('help').textContent=hint};
 $('say').onclick=()=>{let synth=window.speechSynthesis;if(!selected||!synth)return $('help').textContent='Speech playback is unavailable.';if(db.coins<10)return $('help').textContent='You need 10 coins to hear a word.';stop();let token=epoch,u=new SpeechSynthesisUtterance(selected);u.lang='ru-RU';u.rate=.8;let voices=synth.getVoices(),voice=voices.find(v=>/^ru/i.test(v.lang));if(voice)u.voice=voice;else if(voices.length)return $('help').textContent='Install a Russian system voice to hear this word.';u.onend=()=>{if(token===epoch){db.coins-=10;save();$('help').textContent='Word played · 10 coins spent.'}};u.onerror=()=>{if(token===epoch)$('help').textContent='Playback unavailable. No coins spent.'};synth.speak(u)};
 mountDictionary();setupMic(line,r,fb,mic,next);}
@@ -1636,6 +1636,19 @@ function bookVocabulary(book){
 }
 
 function setupMic(line,r,fb,mic,next,reading=activeBook,reward=true){
+
+ if(reward){
+  const toggle=$('quiet'),silent=!!db.quietReading;
+  toggle.textContent=silent?'Switch to microphone':'Read silently · 1 coin';
+  toggle.onclick=()=>{stop();db.quietReading=!silent;save();reader()};
+  if(silent)mic.style.display='none';
+  if(silent&&!r.ok){
+   fb.textContent='Read silently, then tap Next to earn 1 coin.';
+   const advance=next.onclick;next.disabled=false;
+   next.onclick=()=>{if(r.ok||!db.quietReading||next!==$('next'))return;r.ok=true;db.coins++;db.xp++;save();advance()};
+   return
+  }
+ }
  if(r.ok)return;
  if(!navigator.mediaDevices?.getUserMedia||!(window.AudioContext||window.webkitAudioContext)){mic.disabled=true;fb.textContent='Microphone capture is unavailable here. Open this file directly in Chrome, Edge or Safari.';return}
  let finish=null;
